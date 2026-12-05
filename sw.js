@@ -1,6 +1,6 @@
 // Service worker minimal : rend la page installable (condition du menu « Partager » d'Android).
 // Réseau d'abord, copie locale de la page en secours.
-var CACHE = 'terrains-v1';
+var CACHE = 'terrains-v2';
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(['./', 'manifest.webmanifest', 'icone-192.png']); }));
   self.skipWaiting();

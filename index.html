@@ -2,38 +2,63 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Terrains</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#257de0">
+<meta name="theme-color" content="#f5f6f8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Terrains">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icone-192.png">
 <link rel="icon" href="icone-192.png">
 <style>
-  html, body { margin: 0; background: #f5f6f8; color: #1b1d21; font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  html, body { margin: 0; height: 100%; background: #f5f6f8; color: #1b1d21;
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   main { max-width: 420px; margin: 0 auto; padding: 40px 20px; }
   h1 { font-size: 22px; margin: 0 0 12px; }
   ol { padding-left: 20px; } li { margin: 6px 0; }
   .note { color: #6b7078; font-size: 14px; }
   .ok { color: #0a7d2c; font-weight: 600; }
+  .erreur { color: #c93a3b; font-size: 14px; }
+  textarea { width: 100%; box-sizing: border-box; height: 84px; font: inherit; font-size: 14px; padding: 8px;
+    border: 1px solid #d6d9de; border-radius: 10px; resize: none; }
+  .choix { display: flex; gap: 10px; margin-top: 12px; }
+  .choix button { flex: 1; border: 0; border-radius: 10px; min-height: 44px; background: #257de0; color: #fff; font: inherit; font-weight: 600; }
+  /* La liste Terrains (page Google) s'affiche dans l'appli, sans barre d'adresse. */
+  #cadre { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; display: none; background: #f5f6f8;
+    padding-top: env(safe-area-inset-top); box-sizing: border-box; }
 </style>
 </head>
 <body>
-<main>
+<main id="contenu">
   <h1>🏡 Terrains</h1>
   <div id="msg">Chargement…</div>
 </main>
+<iframe id="cadre" title="Terrains" allow="clipboard-write"></iframe>
 <script>
 /*
- * Page relais « Partager → Terrains ».
- * Installée sur l'écran d'accueil, elle apparaît dans le menu « Partager » d'Android.
- * Elle ne stocke rien d'autre que l'adresse de la page Terrains (Google Apps Script) et sa clé,
- * enregistrées sur l'appareil par le lien d'installation (#cfg=…, jamais envoyé au serveur).
- * Elle transmet le lien et le texte partagés à la page Terrains, qui crée la fiche.
+ * Page relais « Terrains » (publique, sans aucune donnée).
+ * - Installée sur l'écran d'accueil, elle ouvre la liste Terrains (page Google Apps Script)
+ *   à l'intérieur de l'appli, sans barre d'adresse.
+ * - Sur Android, elle apparaît dans le menu « Partager » : le lien et le texte partagés sont
+ *   transmis à la page Terrains, qui crée la fiche.
+ * - Elle ne garde, sur l'appareil, que l'adresse de la page Terrains, sa clé et le prénom :
+ *   par le lien d'installation (#cfg=…, jamais envoyé au serveur) ou en collant une fois le
+ *   lien Terrains (iPhone : l'icône d'écran d'accueil n'a pas la mémoire de Safari).
  */
 (function () {
   'use strict';
   var CFG = 'terrains.config';
+  var RE_EXEC = /https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec/;
   function afficher(html) { document.getElementById('msg').innerHTML = html; }
   function texte(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function lire() { try { return JSON.parse(localStorage.getItem(CFG) || 'null'); } catch (e) { return null; } }
+  function ecrire(c) { try { localStorage.setItem(CFG, JSON.stringify(c)); return true; } catch (e) { return false; } }
+  // Appli installée (écran d'accueil) ; ?cadre=1 force ce mode dans un onglet, pour les essais.
+  var autonome = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true ||
+    /[?&]cadre=1/.test(location.search);
+  var iphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
 
@@ -44,35 +69,58 @@
       var b = m[1].replace(/-/g, '+').replace(/_/g, '/');
       while (b.length % 4) b += '=';
       var c = JSON.parse(decodeURIComponent(escape(atob(b))));
-      if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(c.e) || !c.k) throw new Error('lien');
-      localStorage.setItem(CFG, JSON.stringify({ e: c.e, k: c.k, p: c.p || '' }));
+      if (!RE_EXEC.test(c.e) || !c.k) throw new Error('lien');
+      ecrire({ e: c.e, k: c.k, p: c.p || '' });
       history.replaceState(null, '', location.pathname);
-      afficher('<p class="ok">C\'est prêt' + (c.p ? ' pour ' + texte(c.p) : '') + '.</p>' +
-        '<p>Dernière étape : menu <b>⋮</b> de Chrome → <b>« Ajouter à l\'écran d\'accueil »</b> (ou « Installer l\'application »), puis <b>Installer</b>.</p>' +
-        '<p>Ensuite, dans l\'appli Leboncoin, SeLoger, PAP… : <b>Partager → Terrains</b>.</p>' +
-        '<p class="note">L\'icône Terrains de l\'écran d\'accueil ouvre aussi la liste.</p>');
+      afficher('<p class="ok">C\'est prêt' + (c.p ? ' pour ' + texte(c.p) : '') + '.</p>' + (iphone
+        ? '<p>Dernière étape : bouton <b>Partager</b> de Safari → <b>« Sur l\'écran d\'accueil »</b>.</p>' +
+          '<p class="note">À la première ouverture de l\'icône, collez une fois le lien Terrains : sur iPhone, l\'icône ne partage pas la mémoire de Safari.</p>'
+        : '<p>Dernière étape : menu <b>⋮</b> de Chrome → <b>« Ajouter à l\'écran d\'accueil »</b> (ou « Installer l\'application »), puis <b>Installer</b>.</p>' +
+          '<p>Ensuite, dans l\'appli Leboncoin, SeLoger, PAP… : <b>Partager → Terrains</b>.</p>') +
+        '<p class="note">L\'icône Terrains de l\'écran d\'accueil ouvre la liste.</p>');
     } catch (e) {
       afficher('<p>Lien d\'installation invalide. Rouvrez-le depuis la page Terrains (bouton « ＋ Installer »).</p>');
     }
     return;
   }
 
-  // 2. Appareil configuré ?
-  var cfg = null;
-  try { cfg = JSON.parse(localStorage.getItem(CFG) || 'null'); } catch (e) { cfg = null; }
-  if (!cfg) {
-    afficher('<p>Cet appareil n\'est pas encore configuré.</p><p>Ouvrez la page Terrains, touchez « ＋ Installer », puis « Installer Partager → Terrains ».</p>');
-    return;
-  }
-
-  // 3. Partage reçu (title, text, url) → page Terrains ; sinon, simple ouverture de la liste.
   var q = new URLSearchParams(location.search);
   var morceaux = [q.get('title'), q.get('text'), q.get('url')].filter(function (x) { return x && x.trim(); });
   var partage = morceaux.join('\n').trim().slice(0, 3000);
-  var dest = cfg.e + '?k=' + encodeURIComponent(cfg.k) + (cfg.p ? '&par=' + encodeURIComponent(cfg.p) : '');
-  if (partage) { dest += '&partage=' + encodeURIComponent(partage); afficher('<p>Ajout de l\'annonce…</p>'); }
-  else afficher('<p>Ouverture de la liste…</p>');
-  location.replace(dest);
+
+  // 2. Appareil pas encore configuré : coller le lien Terrains, choisir le prénom.
+  var cfg = lire();
+  if (!cfg) { configurer(); return; }
+  ouvrir();
+
+  function configurer() {
+    afficher('<p>Première ouverture sur cet appareil : collez ici le lien Terrains (celui qui se termine par <b>?k=…</b>).</p>' +
+      '<textarea id="lien" placeholder="https://script.google.com/macros/s/…/exec?k=…"></textarea>' +
+      '<p style="margin:12px 0 0">Qui utilise cet appareil ?</p>' +
+      '<div class="choix"><button data-p="Paul">Paul</button><button data-p="Angèle">Angèle</button></div>' +
+      '<p class="erreur" id="err"></p>');
+    Array.prototype.forEach.call(document.querySelectorAll('.choix button'), function (bt) {
+      bt.addEventListener('click', function () {
+        var v = document.getElementById('lien').value, e = (v.match(RE_EXEC) || [])[0], k = (v.match(/[?&]k=([\w-]+)/) || [])[1];
+        if (!e || !k) { document.getElementById('err').textContent = 'Ce n\'est pas le lien Terrains : il commence par https://script.google.com/macros/s/ et se termine par ?k=…'; return; }
+        if (!ecrire({ e: e, k: k, p: bt.getAttribute('data-p') })) { document.getElementById('err').textContent = 'Impossible d\'enregistrer sur cet appareil (navigation privée ?).'; return; }
+        cfg = lire(); ouvrir();
+      });
+    });
+  }
+
+  // 3. La liste (et, s'il y a lieu, l'annonce partagée), dans l'appli.
+  function ouvrir() {
+    var dest = cfg.e + '?k=' + encodeURIComponent(cfg.k) + (cfg.p ? '&par=' + encodeURIComponent(cfg.p) : '');
+    if (partage) dest += '&partage=' + encodeURIComponent(partage);
+    // Hors appli installée (onglet du navigateur) : simple redirection.
+    if (!autonome) { afficher('<p>' + (partage ? 'Ajout de l\'annonce…' : 'Ouverture de la liste…') + '</p>'); location.replace(dest); return; }
+    if (partage) history.replaceState(null, '', location.pathname); // un rechargement ne repartage pas
+    var f = document.getElementById('cadre');
+    f.src = dest;
+    f.style.display = 'block';
+    document.getElementById('contenu').style.display = 'none';
+  }
 })();
 </script>
 </body>
